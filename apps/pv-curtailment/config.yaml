@@ -1,6 +1,6 @@
 name: Superstroom PV Curtailment
 description: Adjust PV generation limits when grid export prices are low. The linked guide covers setup with an HA-MCP agent.
-version: "0.1.55"
+version: "0.1.56"
 image: "ghcr.io/superstroom/pv-curtailment"
 slug: pv-curtailment
 url: https://github.com/superstroom/homeassistant-apps/blob/main/apps/pv-curtailment/docs/ha-mcp-pv-onboarding.md
