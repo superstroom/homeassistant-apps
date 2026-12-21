@@ -15,7 +15,7 @@ import { ChartSvg, PricePlot, timeScale } from "@ui/PricePlot";
 
 const priceModeKey = "superstroom.energy-price-mode";
 
-function money(value, digits = 2) {
+function money(value, digits = Number(value.toFixed(2)) === value ? 2 : 4) {
   return `${value < 0 ? "-" : ""}€${Math.abs(value).toFixed(digits)}`;
 }
 
@@ -573,11 +573,11 @@ function PriceExtrema({ points, start, end, x, y }) {
     );
   };
   return low.price === high.price ? (
-    label(low, "high", `Low / high ${money(low.price)}`)
+    label(low, "high", `Min / Max ${money(low.price)}`)
   ) : (
     <>
-      {label(high, "high", `High ${money(high.price)}`)}
-      {label(low, "low", `Low ${money(low.price)}`)}
+      {label(high, "high", `Max ${money(high.price)}`)}
+      {label(low, "low", `Min ${money(low.price)}`)}
     </>
   );
 }
