@@ -151,6 +151,7 @@ it("configures EVCC through ingress and releases on missing feed-in rates, disab
       );
       expect(html).toContain("Curtailment is disabled.");
       expect(html).not.toContain("Energy prices");
+      expect(html).toContain("Min / Max 0.2000 €/kWh");
       expect(html.indexOf(">PV Curtailment</h2>")).toBeLessThan(
         html.indexOf(">Linked devices</h2>"),
       );

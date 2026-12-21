@@ -61,6 +61,11 @@
   color: var(--trend);
   background: color-mix(in srgb, var(--trend) 7%, transparent);
 }
+.trend-range {
+  min-height: 1lh;
+  font-size: 0.8rem;
+  color: var(--color-text);
+}
 .trend-key,
 .trend-axis {
   display: flex;

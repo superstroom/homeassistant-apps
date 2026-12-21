@@ -123,6 +123,11 @@ export function PricePlot({
             aria-label={slot.label}
             aria-description={slot.description}
             style={slot.style}
+            onPointerDown={(event) => {
+              // Touch implicitly captures the first slot, blocking its neighbors.
+              if (event.currentTarget.hasPointerCapture(event.pointerId))
+                event.currentTarget.releasePointerCapture(event.pointerId);
+            }}
             onPointerEnter={followPointer}
             onPointerMove={followPointer}
             onPointerLeave={clearHover}

@@ -271,6 +271,11 @@ export function PriceTrend({
         <TrendSkeleton />
       ) : slots.length ? (
         <>
+          <div className="trend-range">
+            {min === max
+              ? `Min / Max ${min.toFixed(4)} €/kWh`
+              : `Min ${min.toFixed(4)} · Max ${max.toFixed(4)} €/kWh`}
+          </div>
           <PricePlot
             slots={slots}
             hoverScope={mode + start}
@@ -348,6 +353,7 @@ export function TrendSkeleton() {
 
   return (
     <div className="trend-loading" aria-hidden="true">
+      <div className="trend-range" />
       <div className="price-chart-plot">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
