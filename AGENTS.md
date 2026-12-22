@@ -6,8 +6,7 @@ its manifest, Dockerfile, and tests under `apps/`. Use the names and paths in
 release tag prefixes stable.
 
 See [architecture](docs/architecture.md), [roadmap](docs/roadmap.md),
-[app releases](docs/app-releases.md), and
-[Home Assistant app standards](docs/coding-standards/home-assistant/app.md).
+and [app releases](docs/app-releases.md).
 
 ## Development
 

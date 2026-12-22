@@ -464,3 +464,34 @@ h2 {
 .price-settings-editor :is(a, button:enabled):hover {
   text-decoration: underline;
 }
+
+.confirmation {
+  width: min(26rem, 90vw);
+  box-sizing: border-box;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+}
+
+.confirmation::backdrop {
+  background: rgb(10 25 45 / 55%);
+}
+
+.confirmation h3 {
+  margin-top: 0;
+}
+
+.confirmation > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.price-settings-form .confirmation button:last-child {
+  color: white;
+  background: #b42318;
+  border-color: transparent;
+}

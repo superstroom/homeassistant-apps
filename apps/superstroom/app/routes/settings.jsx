@@ -1,3 +1,4 @@
+import { ConfirmSubmit } from "@ui/ConfirmSubmit";
 import { exportBackup, parseBackup } from "../backup.js";
 import { chartCache } from "@ui/chartCache";
 import { useEffect, useState } from "react";
@@ -156,14 +157,13 @@ function SettingsBackup({ settings }) {
         {error && <p role="alert">{error}</p>}
         {preview && (
           <>
-            <p role="status">
-              Replace both settings with sensor <code>{preview.entityId || "Automatic"}</code> and
-              evcc URL <code>{preview.evccUrl || "None"}</code>?
-            </p>
             <input type="hidden" name="token" value={settings.formToken} />
             <input type="hidden" name="from" value="backup" />
             <input type="hidden" name="backup" value={exportBackup(preview)} />
-            <button type="submit">Restore settings</button>
+            <ConfirmSubmit label="Restore settings">
+              This replaces both saved settings with sensor <code>{preview.entityId || "Automatic"}</code>
+              {" "}and evcc URL <code>{preview.evccUrl || "None"}</code>.
+            </ConfirmSubmit>
           </>
         )}
       </form>
@@ -215,9 +215,16 @@ function CloudSettings({ cloud, formToken }) {
         <input type="hidden" name="token" value={formToken} />
         <input type="hidden" name="from" value="cloud" />
         {current.linked && <input type="hidden" name="disconnect" value="yes" />}
-        <button type="submit" disabled={current.pending || fetcher.state !== "idle"}>
-          {current.linked ? "Disconnect locally" : current.pending ? "Waiting for approval…" : "Connect to Superstroom"}
-        </button>
+        {current.linked ? (
+          <ConfirmSubmit label="Disconnect locally" disabled={fetcher.state !== "idle"}>
+            This stops heartbeats and removes the key from Home Assistant.
+            To revoke access and delete heartbeat details, unlink the household in the web app.
+          </ConfirmSubmit>
+        ) : (
+          <button type="submit" disabled={current.pending || fetcher.state !== "idle"}>
+            {current.pending ? "Waiting for approval…" : "Connect to Superstroom"}
+          </button>
+        )}
         <p role="status">{fetcher.data?.message}</p>
       </Form>
     </section>
