@@ -650,7 +650,9 @@ test("Home charts the EPEX price sensor and keeps diagnostic attributes private"
   assert.doesNotMatch(html, /Market 0.0450 €\/kWh/);
   assert.match(html, /Market 0.0700 €\/kWh/);
   assert.match(html, /Market price, Today/);
-  assert.match(html, /Min -0\.0200 · Max 0\.1200 €\/kWh/);
+  const trendPlot = html.split('data-trend="market"')[1].split('class="trend-axis"')[0];
+  assert.match(trendPlot, /price-chart-plot[^]*price-extreme-high[^]*Max €0\.12/);
+  assert.match(trendPlot, /price-extreme-low[^]*Min -€0\.02/);
   const nowPosition = (100 * 9) / 23;
   assert.ok(html.includes(`<line x1="${nowPosition}" x2="${nowPosition}"`));
   assert.match(html, /stroke-dasharray="0.1 5"/);
@@ -851,6 +853,7 @@ test("evcc tariffs are charted independently of the Home Assistant market series
   assert.match(unconfigured, /<input[^>]*disabled=""[^>]*value="import"/);
   assert.match(unconfigured, /<input[^>]*checked=""[^>]*value="market"/);
   assert.match(unconfigured, /<input[^>]*disabled=""[^>]*value="export"/);
+  assert.match(unconfigured, /Market 0\.1200 €\/kWh, Import Unavailable, Export Unavailable/);
   assert.match(unconfigured, /No evcc URL configured. Add one in Settings./);
   assert.equal((await post(evcc)).status, 200);
 
@@ -869,13 +872,17 @@ test("evcc tariffs are charted independently of the Home Assistant market series
   assert.equal(forecast.mobile.next, "?forecast=2026-03-30");
   const home = await (await fetch(restarted)).text();
   assert.match(home, /Energy price type/);
-  assert.match(home, /Market 0.1200 €\/kWh, Import Unavailable, Export Unavailable/);
+  assert.match(home, /data-trend="import"/);
+  assert.match(home, /<button[^>]*aria-pressed="true"[^>]*><span>Import/);
+  assert.match(home, /<button[^>]*aria-pressed="false"[^>]*><span>Export/);
+  assert.match(home, /Min \/ Max €0\.21/);
   assert.match(home, /<input[^>]*checked=""[^>]*value="market"/);
   hasMarket = false;
   const importDefault = await (await fetch(restarted)).text();
   assert.match(importDefault, /<input[^>]*checked=""[^>]*value="import"/);
   hasImport = false;
   const exportDefault = await (await fetch(restarted)).text();
+  assert.match(exportDefault, /data-trend="export"/);
   assert.match(exportDefault, /<input[^>]*checked=""[^>]*value="export"/);
   hasMarket = true;
   assert.equal((await post("")).status, 200);

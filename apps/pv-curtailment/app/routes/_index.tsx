@@ -51,7 +51,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         {loaderData ? (
           <HomeContent loaderData={loaderData} />
         ) : (
-          <HomeSkeleton endpoint="/api/price-forecast" variant="tariff" />
+          <HomeSkeleton endpoint="/api/price-forecast" />
         )}
       </PriceSelectionProvider>
     </main>

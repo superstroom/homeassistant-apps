@@ -26,7 +26,6 @@ export default function HomeForecast({
         prices={
           <HomePrices
             endpoint={forecastPath}
-            variant="tariff"
             trend={polled.data ? polled.data.trend : initialTrend}
           />
         }

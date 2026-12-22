@@ -103,7 +103,7 @@ export default function Home({ loaderData }) {
       <h1 className="page-title">Home</h1>
       {refresh.failing && <p role="status">Could not refresh. Showing previous data while we retry.</p>}
       <PriceSelectionProvider>
-        {data ? <HomeContent {...data} /> : <HomeSkeleton endpoint="/api/energy-forecast" variant="market" />}
+        {data ? <HomeContent {...data} /> : <HomeSkeleton endpoint="/api/energy-forecast" />}
       </PriceSelectionProvider>
       <HomeEnergy title="Energy" className="energy-prices" forecast={data?.forecast ?? null}>
         {(data) => <EnergyPrices forecast={data} />}
@@ -123,7 +123,7 @@ function HomeContent({ health, trend }) {
         </Await>
       </Suspense>
       <HomeOverview
-        prices={<HomePrices endpoint="/api/energy-forecast" variant="market" trend={trend} />}
+        prices={<HomePrices endpoint="/api/energy-forecast" trend={trend} />}
         belowHealth={
           <Suspense fallback={null}>
             <Await resolve={health} errorElement={<></>}>

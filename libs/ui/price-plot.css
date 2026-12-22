@@ -18,9 +18,51 @@
   outline-offset: -1px;
 }
 
+.price-extreme {
+  --label-half: min(3.8rem, (var(--day-end) - var(--day-start)) / 2);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.price-extreme-dot {
+  position: absolute;
+  left: var(--point-x);
+  top: var(--point-y);
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--trend, var(--color-link));
+  transform: translate(-50%, -50%);
+}
+
+.price-extreme-value {
+  position: absolute;
+  top: var(--point-y);
+  left: clamp(
+    calc(var(--day-start) + var(--label-half)),
+    var(--point-x),
+    calc(var(--day-end) - var(--label-half))
+  );
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.25rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  transform: translate(-50%, 0.35rem);
+}
+
+.price-extreme-high .price-extreme-value {
+  transform: translate(-50%, calc(-100% - 0.35rem));
+}
+
 .price-chart-tooltip {
   position: absolute;
-  z-index: var(--price-tooltip-layer, 1);
+  z-index: 2;
   pointer-events: none;
   display: grid;
   gap: 0.125rem;

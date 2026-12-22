@@ -194,12 +194,12 @@ export function HomeEnergy<T extends ChartDay>({
   );
 }
 
-export function HomeSkeleton({ endpoint, variant }: Omit<TrendProps, "trend">) {
+export function HomeSkeleton({ endpoint }: Omit<TrendProps, "trend">) {
   useIngressData(true);
 
   return (
     <HomeOverview
-      prices={<HomePrices endpoint={endpoint} variant={variant} trend={null} />}
+      prices={<HomePrices endpoint={endpoint} trend={null} />}
       health="Checking health…"
     />
   );
