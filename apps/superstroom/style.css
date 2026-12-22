@@ -447,13 +447,24 @@ h2 {
 }
 
 .price-settings-editor {
-  display: grid;
-  justify-items: start;
+  display: block;
+  box-sizing: content-box;
+  overflow-wrap: anywhere;
 }
 
-.price-settings-editor {
+.settings-fields {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.settings-fields > p {
+  margin: 0;
+}
+
+.settings-fields > [role="status"]:empty {
+  display: none;
 }
 
 .price-settings-editor input[type="file"]::file-selector-button,

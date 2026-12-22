@@ -274,6 +274,7 @@ export function PriceTrend({
         <>
           <PricePlot
             slots={slots}
+            emphasis={mode === "market" ? "value" : mode === "import" ? "detail" : "description"}
             hoverScope={mode + start}
             renderGraph={() => (
               <ChartSvg
