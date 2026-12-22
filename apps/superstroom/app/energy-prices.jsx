@@ -11,13 +11,10 @@ import { priceClock } from "../energy-prices.mjs";
 import { CardError } from "@ui/CardError";
 import { ForecastSkeleton, loadingForecastDays, unloadedRanges } from "@ui/ForecastSkeleton";
 import { PriceModeSelector, priceModes } from "@ui/PriceModeSelector";
+import { money, PriceExtrema } from "@ui/PriceExtrema";
 import { ChartSvg, PricePlot, timeScale } from "@ui/PricePlot";
 
 const priceModeKey = "superstroom.energy-price-mode";
-
-function money(value, digits = Number(value.toFixed(2)) === value ? 2 : 4) {
-  return `${value < 0 ? "-" : ""}€${Math.abs(value).toFixed(digits)}`;
-}
 
 export function EnergyPrices({ forecast: initialForecast }) {
   const { key, search, state } = useLocation();
@@ -539,45 +536,6 @@ function Chart({
           <span>No recorded usage in this window</span>
         )}
       </p>
-    </>
-  );
-}
-
-function PriceExtrema({ points, start, end, x, y }) {
-  let low;
-  let high;
-  for (const point of points) {
-    if (point.start < start || point.start >= end) continue;
-    if (!low || point.price < low.price) low = point;
-    if (!high || point.price > high.price) high = point;
-  }
-  if (!low) return null;
-  const label = (point, kind, value) => {
-    const middle = point.start + (point.end - point.start) / 2;
-    const style = {
-      "--point-x": `${x(middle)}%`,
-      "--point-y": `${y(point.price)}%`,
-      "--day-start": `${x(start)}%`,
-      "--day-end": `${x(end)}%`,
-    };
-    return (
-      <div className={`price-extreme price-extreme-${kind}`} style={style}>
-        <span className="price-extreme-dot" aria-hidden="true" />
-        <span
-          className="price-extreme-value"
-          aria-label={`${point.label}, ${value} per kWh`}
-        >
-          {value}
-        </span>
-      </div>
-    );
-  };
-  return low.price === high.price ? (
-    label(low, "high", `Min / Max ${money(low.price)}`)
-  ) : (
-    <>
-      {label(high, "high", `Max ${money(high.price)}`)}
-      {label(low, "low", `Min ${money(low.price)}`)}
     </>
   );
 }

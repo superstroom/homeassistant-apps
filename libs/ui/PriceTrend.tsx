@@ -8,6 +8,7 @@ import { ForecastNavigation } from "./ForecastNavigation";
 import type { PriceInterval } from "../energy-prices/intervals.mjs";
 import type { priceTrend } from "../energy-prices/trend.mjs";
 import { priceModes, type PriceMode } from "./PriceModeSelector";
+import { PriceExtrema } from "./PriceExtrema";
 import { ChartSvg, PricePlot, timeScale } from "./PricePlot";
 import "./price-trend.css";
 
@@ -56,11 +57,9 @@ export function PricesUnavailable() {
 export function PriceTrend({
   trend: live,
   endpoint,
-  variant,
 }: {
   endpoint: string;
   trend: Trend;
-  variant: "market" | "tariff";
 }) {
   const url = useHref(endpoint);
   const cache = chartCache<Trend>(url, "prices");
@@ -140,18 +139,14 @@ export function PriceTrend({
   const hasTariffs = tariffs.some(available);
   if (!day && !hasTariffs && !available("market") && !live.mobile.next)
     return <PricesUnavailable />;
-  const mode =
-    variant === "market" || !hasTariffs
-      ? "market"
-      : selected && available(selected)
-        ? selected
-        : (tariffs.find((key) => available(key) && rateAt(live[key], now)) ??
-          tariffs.find(available) ??
-          "import");
-  const labels: PriceMode[] =
-    live.import.length || live.export.length
-      ? tariffs
-      : ["market"];
+  const mode = !hasTariffs
+    ? "market"
+    : selected && available(selected)
+      ? selected
+      : (tariffs.find((key) => available(key) && rateAt(live[key], now)) ??
+        tariffs.find(available) ??
+        "import");
+  const labels: PriceMode[] = hasTariffs ? tariffs : ["market"];
   const format = new Intl.DateTimeFormat("en-GB", {
     timeZone: trend.timeZone,
     weekday: "short",
@@ -191,11 +186,17 @@ export function PriceTrend({
       },
     ];
   });
-  const prices = slots.map((s) => s.rate.price);
+  const points = slots.map(({ at, right, rate, time }) => ({
+    start: at,
+    end: right,
+    price: rate.price,
+    label: time,
+  }));
+  const prices = points.map(({ price }) => price);
   const min = Math.min(...prices),
     max = Math.max(...prices);
   const y = (price: number) =>
-    max === min ? 50 : 90 - (80 * (price - min)) / (max - min);
+    max === min ? 45 : 72 - (56 * (price - min)) / (max - min);
   const paths = { solid: "", dotted: "", area: "" };
   // Each half of a transition inherits the publication status of its interval.
   for (const [index, { at, right, rate }] of slots.entries()) {
@@ -240,7 +241,7 @@ export function PriceTrend({
               </span>
             </>
           );
-          return variant === "tariff" && key !== "market" ? (
+          return key !== "market" ? (
             <button
               type="button"
               key={key}
@@ -271,11 +272,6 @@ export function PriceTrend({
         <TrendSkeleton />
       ) : slots.length ? (
         <>
-          <div className="trend-range">
-            {min === max
-              ? `Min / Max ${min.toFixed(4)} €/kWh`
-              : `Min ${min.toFixed(4)} · Max ${max.toFixed(4)} €/kWh`}
-          </div>
           <PricePlot
             slots={slots}
             hoverScope={mode + start}
@@ -331,7 +327,9 @@ export function PriceTrend({
                 )}
               </ChartSvg>
             )}
-          />
+          >
+            <PriceExtrema {...{ points, start, end, x, y }} />
+          </PricePlot>
           <div className="trend-axis">
             <span>00:00</span>
             <span>24:00</span>
@@ -353,7 +351,6 @@ export function TrendSkeleton() {
 
   return (
     <div className="trend-loading" aria-hidden="true">
-      <div className="trend-range" />
       <div className="price-chart-plot">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
