@@ -47,12 +47,14 @@ export function PricePlot({
   slots,
   renderGraph,
   hoverScope,
+  emphasis = "value",
   children,
 }: {
   slots: PlotSlot[];
   renderGraph: (activeId: string | undefined) => ReactNode;
   children?: ReactNode;
   hoverScope?: string;
+  emphasis?: "value" | "detail" | "description";
 }) {
   const plot = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
@@ -158,9 +160,10 @@ export function PricePlot({
         hidden={!active}
       >
         <span>{active?.time}</span>
-        <strong>{active?.value}</strong>
-        <span>{active?.detail}</span>
-        <span>{active?.description}</span>
+        {(["value", "detail", "description"] as const).map((field) => {
+          const Row = field === emphasis ? "strong" : "span";
+          return <Row key={field}>{active?.[field]}</Row>;
+        })}
       </div>
     </div>
   );

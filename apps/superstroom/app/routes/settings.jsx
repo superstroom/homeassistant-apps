@@ -43,6 +43,41 @@ export async function clientAction({ serverAction }) {
   }
 }
 
+function animateFields(fields) {
+  const form = fields.closest("form");
+  const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+  let height = fields.getBoundingClientRect().height;
+  let animation;
+  const observer = new ResizeObserver(([entry]) => {
+    const next = entry.contentRect.height;
+    if (next === height) return;
+    const from = animation?.playState === "running" ? parseFloat(getComputedStyle(form).height) : height;
+    animation?.cancel();
+    if (motion.matches) {
+      animation = form.animate(
+        [{ height: `${from}px`, overflow: "clip" }, { height: `${next}px`, overflow: "clip" }],
+        { duration: 180, easing: "ease-out" },
+      );
+    }
+    height = next;
+  });
+  observer.observe(fields);
+  return () => {
+    observer.disconnect();
+    animation?.cancel();
+  };
+}
+
+function SettingsForm({ as: Form = "form", children, ...props }) {
+  return (
+    <Form className="card price-settings-form price-settings-editor" method="post" {...props}>
+      <div className="settings-fields" ref={animateFields}>
+        {children}
+      </div>
+    </Form>
+  );
+}
+
 function PriceSettings({ savedValue, formToken, evcc = false }) {
   const field = evcc ? "evcc-url" : "price-entity-id";
   const heading = evcc ? "evcc-settings-heading" : "price-settings-heading";
@@ -65,9 +100,7 @@ function PriceSettings({ savedValue, formToken, evcc = false }) {
       <div className="card-header">
         <h2 id={heading}>{evcc ? "Tarrifs" : "Energy prices"}</h2>
       </div>
-      <fetcher.Form
-        className="card price-settings-form price-settings-editor"
-        method="post"
+      <SettingsForm as={fetcher.Form}
         onSubmit={(event) => {
           if (saving || !dirty) event.preventDefault();
           else setShowStatus(true);
@@ -101,7 +134,7 @@ function PriceSettings({ savedValue, formToken, evcc = false }) {
         <p className="doctor-item-detail" role="status">
           {status && (status.message ?? "Saved")}
         </p>
-      </fetcher.Form>
+      </SettingsForm>
     </section>
   );
 }
@@ -148,7 +181,7 @@ function SettingsBackup({ settings }) {
       <div className="card-header">
         <h2 id="backup-heading">Settings backup</h2>
       </div>
-      <form className="card price-settings-form price-settings-editor" action={endpoint} method="post">
+      <SettingsForm action={endpoint}>
         <a download="superstroom-settings.json" href={useHref("/api/settings-backup.json")}>
           Export saved settings
         </a>
@@ -166,7 +199,7 @@ function SettingsBackup({ settings }) {
             </ConfirmSubmit>
           </>
         )}
-      </form>
+      </SettingsForm>
     </section>
   );
 }
@@ -205,7 +238,7 @@ function CloudSettings({ cloud, formToken }) {
       <div className="card-header">
         <h2 id="cloud-heading">Superstroom Cloud</h2>
       </div>
-      <Form className="card price-settings-form price-settings-editor" method="post"
+      <SettingsForm as={Form}
         {...(current.linked ? {} : { action: settings, target: "_blank", rel: "noopener", onSubmit: () => setWatch(true) })}>
         <p role="status">{current.status}</p>
         <p className="doctor-item-detail">
@@ -226,7 +259,7 @@ function CloudSettings({ cloud, formToken }) {
           </button>
         )}
         <p role="status">{fetcher.data?.message}</p>
-      </Form>
+      </SettingsForm>
     </section>
   );
 }
