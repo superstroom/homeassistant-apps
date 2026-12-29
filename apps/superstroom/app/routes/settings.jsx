@@ -242,7 +242,9 @@ function CloudSettings({ cloud, formToken }) {
         {...(current.linked ? {} : { action: settings, target: "_blank", rel: "noopener", onSubmit: () => setWatch(true) })}>
         <p role="status">{current.status}</p>
         <p className="doctor-item-detail">
-          Linking sends an hourly heartbeat without energy readings.
+          Linking shares Home Assistant and EVCC versions hourly with Superstroom Cloud.
+          If EVCC is configured, household members also see device names, meter readings,
+          battery levels and charging states every six hours.
           {" "}<a href="https://app.superstroom.com/" target="_blank" rel="noreferrer">Manage your household</a>
         </p>
         <input type="hidden" name="token" value={formToken} />
@@ -250,8 +252,8 @@ function CloudSettings({ cloud, formToken }) {
         {current.linked && <input type="hidden" name="disconnect" value="yes" />}
         {current.linked ? (
           <ConfirmSubmit label="Disconnect locally" disabled={fetcher.state !== "idle"}>
-            This stops heartbeats and removes the key from Home Assistant.
-            To revoke access and delete heartbeat details, unlink the household in the web app.
+            This stops sharing and removes the key from Home Assistant.
+            To revoke access and delete shared data, unlink the household in the web app.
           </ConfirmSubmit>
         ) : (
           <button type="submit" disabled={current.pending || fetcher.state !== "idle"}>

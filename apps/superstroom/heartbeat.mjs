@@ -6,6 +6,9 @@ const hour = 60 * 60 * 1000;
 export function heartbeat({
   dataDir = process.env.SUPERSTROOM_DATA_DIR ?? "/data/superstroom",
   send = fetch,
+  report,
+  snapshotSent,
+  onLinked,
   schedule = setTimeout,
   slug = async () => {
     const response = await fetch("http://supervisor/addons/self/info", {
@@ -18,28 +21,52 @@ export function heartbeat({
 } = {}) {
   const file = join(dataDir, "heartbeat.key");
   let key;
+  let approvedKey;
   let timer;
   let busy = false;
   let pending;
   let status = "Not linked";
 
-  async function post(path, credential, addon) {
+  async function post(path, credential, addon, body) {
     return send("https://app.superstroom.com/api/ems/" + path, {
       method: "POST",
+      body,
       redirect: "error",
       headers: credential
-        ? { Authorization: "Bearer " + credential }
+        ? { Authorization: "Bearer " + credential, ...(body ? { "Content-Type": "application/json" } : {}) }
         : { "X-EMS-Slug": addon },
       signal: AbortSignal.timeout(10000),
     });
   }
 
+  async function approved(current) {
+    if (approvedKey === current) return true;
+    const response = await send("https://app.superstroom.com/api/ems/heartbeat", {
+      method: "GET",
+      headers: { Authorization: "Bearer " + current },
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.ok && (await response.json()).approved === true) {
+      approvedKey = current;
+      return true;
+    }
+    return false;
+  }
+
   async function beat() {
     const current = key;
     if (!current) return;
+    let data;
+    try {
+      if (report && await approved(current) && current === key) data = await report();
+    } catch {
+      // Settings and measurement failures must not stop heartbeats.
+    }
+    if (current !== key) return;
     let response;
     try {
-      response = await post("heartbeat", current);
+      response = await post("heartbeat", current, undefined, JSON.stringify(data));
     } catch {
       // A network outage must not interrupt local energy management.
     }
@@ -49,9 +76,19 @@ export function heartbeat({
       return;
     }
     const ok = response?.status === 204;
-    status = ok
-      ? "Last heartbeat: " + new Date().toISOString()
-      : "Heartbeat failed. Retrying in 5 minutes.";
+    if (ok && data?.devices) {
+      try {
+        await snapshotSent();
+      } catch {
+        // Retry on the next heartbeat if the checkpoint could not be saved.
+      }
+      if (current !== key) return;
+    }
+    status = !ok
+      ? "Heartbeat failed. Retrying in 5 minutes."
+      : report && approvedKey !== current
+        ? "Heartbeat only. Check Cloud approval in your household."
+        : "Last heartbeat: " + new Date().toISOString();
     timer = schedule(beat, ok ? hour : 300000);
     timer.unref?.();
   }
@@ -84,6 +121,7 @@ export function heartbeat({
       const { token } = await response.json();
       if (typeof token !== "string" || !/^[\w-]{43}$/.test(token))
         throw new Error();
+      await onLinked?.();
       await writeFile(file + ".tmp", token, { mode: 0o600 });
       await rename(file + ".tmp", file);
       key = token;
@@ -121,6 +159,7 @@ export function heartbeat({
         if (disconnect) {
           await rm(file, { force: true });
           clearTimeout(timer);
+          approvedKey = undefined;
           key = undefined;
           status = "Not linked";
           return {

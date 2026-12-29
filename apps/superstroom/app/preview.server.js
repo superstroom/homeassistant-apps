@@ -1,3 +1,4 @@
+import { collect } from "../telemetry.mjs";
 import { heartbeat } from "../heartbeat.mjs";
 import { parseBackup } from "./backup.js";
 import { selectEpexSensor } from "../../../libs/energy-prices/epex.mjs";
@@ -14,8 +15,13 @@ import {
 import { isSensorId, priceSettings } from "../price-settings.mjs";
 
 export function createPreview(options = {}) {
-  const cloud = heartbeat({ dataDir: options.dataDir, send: options.sendHeartbeat, slug: options.appSlug });
   const settings = priceSettings(options.dataDir);
+  const cloud = heartbeat({
+    dataDir: options.dataDir, send: options.sendHeartbeat, slug: options.appSlug,
+    report: () => collect(settings),
+    onLinked: () => settings.update({ lastSnapshot: 0 }),
+    snapshotSent: () => settings.update({ lastSnapshot: Date.now() }),
+  });
   const formToken = randomUUID();
   const getDoctorReport =
     options.checkDependencies ??

@@ -53,11 +53,16 @@ you can also return to the original tab. The EMS checks for approval
 independently. Refresh the household page to see the last heartbeat and
 total received. Each household supports one installation.
 
-The app sends an empty HTTPS POST when linked, on startup and then every hour.
-Failed sends retry after five minutes. No energy readings, Home Assistant
-credentials or entity names are sent. The device key stays in the app data
+On startup and hourly, the linked app sends available Home Assistant Core and
+EVCC versions over HTTPS. Failed sends retry after five minutes.
+Cloud approval includes a device snapshot every six hours using the EVCC
+URL in Settings. For older links, the owner accepts the updated Cloud terms
+on the household page. Until then, the app sends empty heartbeats only.
+Household members can see device names, meter readings, battery charge and
+loadpoint states. Vehicle details and Home Assistant entity IDs are excluded.
+If the report exceeds 4096 bytes, only versions are sent. The device key stays in the app data
 directory and is excluded from settings exports. Protect full system backups.
 
 **Disconnect locally** stops sending and removes the local key. To revoke
-the key and remove stored heartbeat details, select **Ontkoppelen en hartslagen
+the key and remove all stored telemetry, select **Ontkoppelen en hartslagen
 wissen** in the household. Revoke the old key before pairing a replacement.

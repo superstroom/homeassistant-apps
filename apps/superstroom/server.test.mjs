@@ -1,3 +1,4 @@
+import { collect } from "./telemetry.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1116,4 +1117,92 @@ test("pairing through ingress requires the form token and keeps credentials priv
   for (const output of [page, backup, status, response.headers.get("location"), await response.text()]) {
     assert.ok(!output.includes(code));
   }
+});
+
+test("the hourly version report includes EVCC snapshots automatically every six hours", async () => {
+  const saved = { evccUrl: "http://evcc.local:7070" };
+  const settings = { snapshot: async () => saved };
+  const core = async () => "2026.12.3";
+  const version = "0.321.1";
+  const state = {
+    version,
+    grid: { power: -300 },
+    pv: [{ name: "db:8", power: 0, energy: 15 }],
+    aux: [{ power: 10 }],
+    ext: [{ power: 20 }],
+    battery: { devices: [{ soc: 62 }] },
+    loadpoints: [{ charging: false, vehicleName: "private", chargePower: 0, sessionEnergy: 831 }],
+    vehicles: { private: {} },
+  };
+  const paths = [];
+  const evcc = async (address, path) => {
+    assert.equal(address, saved.evccUrl);
+    paths.push(path);
+    return { ok: true, value: path === "state" ? state : version };
+  };
+  const versions = { haVersion: "2026.12.3", evccVersion: version };
+
+  const snapshot = await collect(settings, core, evcc);
+  assert.deepEqual(snapshot, { ...versions, devices: [
+    { kind: "grid", power: -300 },
+    { kind: "pv", name: "db:8", power: 0, energy: 15 },
+    { kind: "aux", power: 10 },
+    { kind: "ext", power: 20 },
+    { kind: "battery", soc: 62 },
+    { kind: "loadpoint", charging: false, chargePower: 0, sessionEnergy: 831 },
+  ] });
+  saved.lastSnapshot = Date.now() - 5 * 3600000;
+  assert.deepEqual(await collect(settings, core, evcc), versions);
+  saved.lastSnapshot -= 3600000;
+  assert.deepEqual(await collect(settings, core, evcc), snapshot);
+  assert.deepEqual(paths, ["state", "state?jq=.version", "state"]);
+  const offline = async () => { throw new Error("offline"); };
+  assert.deepEqual(await collect(settings, core, offline), { haVersion: versions.haVersion });
+  assert.equal((await collect(settings, offline, evcc)).evccVersion, version);
+  state.apiReady = false;
+  assert.deepEqual(await collect(settings, core, evcc), versions);
+  state.apiReady = true;
+  state.pv = Array(500).fill({ power: 1 });
+  assert.deepEqual(await collect(settings, core, evcc), versions);
+});
+
+test("existing links send only heartbeats until the owner approves Cloud sharing", async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), "superstroom-approval-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(join(dataDir, "heartbeat.key"), "t".repeat(43));
+  let approved = false;
+  let collected = 0;
+  let snapshots = 0;
+  const bodies = [];
+  let resume;
+  const ready = new Promise(resolve => { resume = resolve; });
+  let next;
+  const cloud = heartbeat({
+    dataDir,
+    async report() {
+      collected++;
+      return { haVersion: "2026.12.3", devices: [] };
+    },
+    async snapshotSent() { snapshots++; },
+    async send(url, options) {
+      if (options.method === "GET") return Response.json({ approved });
+      bodies.push(options.body);
+      return new Response(null, { status: 204 });
+    },
+    schedule(run) {
+      next = run;
+      resume();
+      return {};
+    },
+  });
+  await cloud.start();
+  await ready;
+  assert.equal(collected, 0);
+  assert.deepEqual(bodies, [undefined]);
+  approved = true;
+  await next();
+  assert.equal(collected, 1);
+  assert.equal(snapshots, 1);
+  assert.deepEqual(JSON.parse(bodies[1]), { haVersion: "2026.12.3", devices: [] });
 });
