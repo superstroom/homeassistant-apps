@@ -33,6 +33,13 @@ export function devices(state) {
   return result;
 }
 
+export function snapshotDevices(state) {
+  if (version(state?.version) && state.startupCompleted !== false &&
+      state.apiReady !== false && Array.isArray(state.loadpoints)) {
+    return devices(state);
+  }
+}
+
 async function coreVersion() {
   const token = process.env.SUPERVISOR_TOKEN;
   if (!token) return;
@@ -58,9 +65,9 @@ export async function collect(settings, core = coreVersion, evcc = fetchEvccJson
     const state = result.value.value;
     const running = version(due ? state?.version : state);
     if (running) report.evccVersion = running;
-    if (due && running && state.startupCompleted !== false && state.apiReady !== false &&
-        Array.isArray(state.loadpoints)) {
-      report.devices = devices(state);
+    const snapshot = due && snapshotDevices(state);
+    if (snapshot) {
+      report.devices = snapshot;
       // Keep the heartbeat usable if the installation exceeds the App's body limit.
       if (Buffer.byteLength(JSON.stringify(report)) > 4096) delete report.devices;
     }

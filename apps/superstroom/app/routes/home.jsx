@@ -7,6 +7,7 @@ import TitledCard from "@ui/TitledCard";
 import { Suspense, useDeferredValue } from "react";
 import { Await, Link, useLocation } from "react-router";
 import { isActionable } from "../doctor-card.jsx";
+import Devices from "../devices.jsx";
 import { EnergyPrices } from "../energy-prices.jsx";
 import { previewContext } from "../preview.server.js";
 
@@ -108,6 +109,7 @@ export default function Home({ loaderData }) {
       <HomeEnergy title="Energy" className="energy-prices" forecast={data?.forecast ?? null}>
         {(data) => <EnergyPrices forecast={data} />}
       </HomeEnergy>
+      <Devices />
     </>
   );
 }

@@ -26,14 +26,18 @@ a discovered price sensor to save it. You can also enter its entity ID in
 **Settings → Energy prices**. Clear the setting to return to automatic
 discovery. If a saved entity ID changes, apply the newly discovered ID.
 
-## Tarrifs
+## EVCC
 
-Under **Settings → Tarrifs**, enter the evcc URL reachable from Home
+Under **Settings → EVCC**, enter the evcc URL reachable from Home
 Assistant, such as `http://homeassistant.local:7070` for an installation
 that exposes evcc on that address. The Energy chart's **Export** and **Import**
 views read evcc's configured feed-in and grid tariffs in EUR/kWh. **Market**
 uses the Home Assistant price integration. The browser remembers which view
 you select. Slots missing from a source appear as gaps.
+
+The **Devices** card below Energy reads the current EVCC devices locally. It
+uses the same parser as Superstroom Cloud snapshots and works without linking
+a cloud account.
 
 ## Moving settings
 

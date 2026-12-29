@@ -808,11 +808,13 @@ test("Home charts the EPEX price sensor and keeps diagnostic attributes private"
 test("evcc tariffs are charted independently of the Home Assistant market series", async (t) => {
   const dataDir = await mkdtemp(join(tmpdir(), "superstroom-live-tariffs-test-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let state = { version: "1.0", loadpoints: [{ title: "Garage", chargePower: 3400, private: true }] };
   let hasImport = true;
   let hasMarket = true;
   const evcc = await startMockSupervisor((request, response) => {
     assert.equal(request.headers.authorization, undefined);
     const payload = {
+      "/api/state": state,
       "/api/state?jq=.currency": { result: "EUR" },
       "/api/tariff/grid": {
         rates: hasImport ? [{ start: "2026-03-30T12:00:00Z", end: "2026-03-30T13:00:00Z", value: 0.31, estimate: true }] : [],
@@ -851,12 +853,24 @@ test("evcc tariffs are charted independently of the Home Assistant market series
   });
   assert.equal((await post("file:///etc/passwd")).status, 400);
   const unconfigured = await (await fetch(base)).text();
+  const devices = new URL("/api/devices", base);
+  assert.deepEqual(await (await fetch(devices)).json(), { configured: false });
+  assert.match(unconfigured, />Devices<\/h2>/);
   assert.match(unconfigured, /<input[^>]*disabled=""[^>]*value="import"/);
   assert.match(unconfigured, /<input[^>]*checked=""[^>]*value="market"/);
   assert.match(unconfigured, /<input[^>]*disabled=""[^>]*value="export"/);
   assert.match(unconfigured, /Market 0\.1200 €\/kWh, Import Unavailable, Export Unavailable/);
   assert.match(unconfigured, /No evcc URL configured. Add one in Settings./);
   assert.equal((await post(evcc)).status, 200);
+  const inventory = await fetch(devices);
+  assert.equal(inventory.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await inventory.json(), {
+    configured: true, devices: [{ kind: "loadpoint", title: "Garage", chargePower: 3400 }],
+  });
+  state.loadpoints = [];
+  assert.deepEqual(await (await fetch(devices)).json(), { configured: true, devices: [] });
+  state.apiReady = false;
+  assert.equal((await fetch(devices)).status, 503);
 
   const restarted = await startMockSupervisor(createApp(options), t);
   const response = await fetch(new URL("/api/energy-forecast", restarted));

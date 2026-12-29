@@ -98,7 +98,7 @@ function PriceSettings({ savedValue, formToken, evcc = false }) {
   return (
     <section className="card-section" aria-labelledby={heading}>
       <div className="card-header">
-        <h2 id={heading}>{evcc ? "Tarrifs" : "Energy prices"}</h2>
+        <h2 id={heading}>{evcc ? "EVCC" : "Energy prices"}</h2>
       </div>
       <SettingsForm as={fetcher.Form}
         onSubmit={(event) => {
@@ -106,7 +106,7 @@ function PriceSettings({ savedValue, formToken, evcc = false }) {
           else setShowStatus(true);
         }}
       >
-        <label htmlFor={field}>{evcc ? "evcc URL" : "EPEX Predictor price sensor"}</label>
+        <label htmlFor={field}>{evcc ? "EVCC URL" : "EPEX Predictor price sensor"}</label>
         <input
           id={field}
           name={evcc ? "evccUrl" : "entityId"}
@@ -125,7 +125,7 @@ function PriceSettings({ savedValue, formToken, evcc = false }) {
         />
         <p id={`${field}-help`} className="doctor-item-detail">
           {evcc
-            ? "Enter the evcc address reachable from Home Assistant to show import and export tariffs in EUR."
+            ? "Superstroom uses this URL to fetch import and export tariffs, devices and their readings. Home Assistant must be able to reach it."
             : "Leave blank to discover the sensor automatically."}
         </p>
         <input type="hidden" name="token" value={formToken} />
