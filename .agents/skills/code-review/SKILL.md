@@ -4,7 +4,7 @@ description: Review completed Superstroom changes for project guidelines and rec
 ---
 
 Review the full change, including staged, unstaged, and new files. Check the
-repository guidance in [AGENTS.md](../../AGENTS.md) and work through the
+repository guidance in [AGENTS.md](../../../AGENTS.md) and work through the
 [coding guidelines](coding-guidelines.md). Confirm that the relevant checks passed.
 
 For changes that affect either app's interface, work through the
