@@ -10,7 +10,8 @@ and [app releases](docs/app-releases.md).
 
 ## Development
 
-Before finishing work, follow the [code review skill](.agents/skills/code-review/SKILL.md).
+Before finishing work, follow the
+[apply-guidelines skill](.agents/skills/apply-guidelines/SKILL.md).
 
 `mise install` installs the versions pinned in `mise.toml`.
 
