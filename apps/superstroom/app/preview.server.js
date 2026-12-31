@@ -1,4 +1,5 @@
 import { collect } from "../telemetry.mjs";
+import { remoteSupport } from "../support.mjs";
 import { heartbeat } from "../heartbeat.mjs";
 import { parseBackup } from "./backup.js";
 import { selectEpexSensor } from "../../../libs/energy-prices/epex.mjs";
@@ -22,6 +23,9 @@ export function createPreview(options = {}) {
     onLinked: () => settings.update({ lastSnapshot: 0 }),
     snapshotSent: () => settings.update({ lastSnapshot: Date.now() }),
   });
+  const support = remoteSupport({
+    credential: cloud.credential, send: options.sendSupport, ask: options.askHaMcp,
+  });
   const formToken = randomUUID();
   const getDoctorReport =
     options.checkDependencies ??
@@ -33,7 +37,7 @@ export function createPreview(options = {}) {
       }));
 
   async function load(request, path) {
-    const { entityId, evccUrl: address } = await settings.snapshot();
+    const { entityId, evccUrl: address, remoteSupport: supportEnabled } = await settings.snapshot();
     const home = path === "/";
     const configuredEvcc = evccAddress(address);
     const now = Number(options.now?.() ?? Date.now());
@@ -134,12 +138,20 @@ export function createPreview(options = {}) {
       formToken,
       cloud: path === "/settings" ? cloud.snapshot() : undefined,
       evccUrl: address,
+      support: { enabled: supportEnabled === true, status: support.status() },
     };
   }
 
   return {
     load,
-    startHeartbeat: cloud.start,
+    async startHeartbeat() {
+      await cloud.start();
+      try {
+        support.set((await settings.snapshot()).remoteSupport === true);
+      } catch {
+        // Unreadable settings are no permission.
+      }
+    },
     cloudStatus: cloud.snapshot,
     getDoctorReport,
     snapshot: settings.snapshot,
@@ -167,9 +179,33 @@ export function createPreview(options = {}) {
       }
       if (form.get("from") === "cloud") {
         const disconnect = form.get("disconnect") === "yes";
+        if (disconnect) {
+          // Linking another household later needs a new decision.
+          support.set(false);
+          try {
+            await settings.update({ remoteSupport: false });
+          } catch {
+            return { editor: true, status: 500, message: "Could not save settings. Try again." };
+          }
+        }
         const { location, message } = await cloud.change(disconnect);
         if (location) return { status: 303, location };
         return { editor: disconnect, status: disconnect ? 200 : 400, message };
+      }
+      if (form.get("from") === "support") {
+        const enabled = form.get("allow") === "yes";
+        if (enabled && !cloud.snapshot().linked) {
+          return { editor: true, status: 400, message: "Connect to Superstroom Cloud first." };
+        }
+        // Stop at once, even if saving fails.
+        if (!enabled) support.set(false);
+        try {
+          await settings.update({ remoteSupport: enabled });
+        } catch {
+          return { editor: true, status: 500, message: "Could not save settings. Try again." };
+        }
+        support.set(enabled);
+        return { editor: true, status: 200 };
       }
       if (importing) {
         const backup = parseBackup(form.get("backup"));

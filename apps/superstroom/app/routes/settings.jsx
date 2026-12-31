@@ -151,6 +151,7 @@ export default function Settings({ loaderData }) {
       />
       <PriceSettings evcc savedValue={loaderData.evccUrl} formToken={loaderData.formToken} />
       <CloudSettings {...loaderData} />
+      {loaderData.cloud.linked && <RemoteSupport {...loaderData} />}
       <SettingsBackup settings={loaderData} />
     </>
   );
@@ -199,6 +200,47 @@ function SettingsBackup({ settings }) {
             </ConfirmSubmit>
           </>
         )}
+      </SettingsForm>
+    </section>
+  );
+}
+
+function RemoteSupport({ support, doctorReport, formToken }) {
+  const fetcher = useFetcher();
+  const saving = fetcher.state !== "idle";
+  const haMcp = doctorReport.checks.find((check) => check.id === "ha-mcp");
+  return (
+    <section className="card-section" aria-labelledby="support-heading">
+      <div className="card-header">
+        <h2 id="support-heading">Remote support</h2>
+      </div>
+      <SettingsForm as={fetcher.Form}>
+        <p role="status">{support.status}</p>
+        <p className="doctor-item-detail">
+          While this is on, Superstroom staff can read and change Home Assistant
+          through the HA-MCP app to configure it or fix a problem.
+        </p>
+        {haMcp && haMcp.status !== "ok" && (
+          <p className="doctor-item-detail">
+            Remote support needs{" "}
+            <a href={haMcp.actionHref ?? haMcp.href} target="_blank" rel="noreferrer">HA-MCP</a>.
+            {" "}Its status is: {haMcp.label.toLowerCase()}.
+          </p>
+        )}
+        <input type="hidden" name="token" value={formToken} />
+        <input type="hidden" name="from" value="support" />
+        {!support.enabled && <input type="hidden" name="allow" value="yes" />}
+        {support.enabled ? (
+          <ConfirmSubmit label="Turn off remote support" disabled={saving}>
+            Superstroom staff lose access immediately. You can allow it again later.
+          </ConfirmSubmit>
+        ) : (
+          <ConfirmSubmit label="Allow remote support" disabled={saving}>
+            Superstroom staff can see and control everything HA-MCP can reach, including
+            devices, automations and settings, until you turn this off.
+          </ConfirmSubmit>
+        )}
+        <p role="status">{fetcher.data?.message}</p>
       </SettingsForm>
     </section>
   );
