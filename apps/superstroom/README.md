@@ -47,6 +47,18 @@ choose the file in Settings, check both values and select **Restore settings**.
 Blank values restore automatic sensor discovery and disable evcc. Home Assistant
 health checks determine setup completion. Browser preferences stay on the device.
 
+## HA-MCP and remote support
+
+**Health → Doctor** shows whether the optional
+[HA-MCP](https://github.com/homeassistant-ai/ha-mcp) app is installed and running.
+
+Once a household is linked, **Settings → Remote support** lets Superstroom staff
+work on Home Assistant through HA-MCP. It is off by default. While it is on, the
+app keeps an outbound HTTPS request open to `console.superstroom.com` and passes
+tool calls to HA-MCP. No port is opened and the HA-MCP secret path stays in the
+home. Turning it off stops access immediately. Disconnecting from the Cloud also
+turns it off. The choice is not part of a settings backup.
+
 ## Optional household link
 
 Open **Settings → Superstroom Cloud → Connect to Superstroom**. Log in

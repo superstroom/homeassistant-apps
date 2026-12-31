@@ -11,7 +11,9 @@ import { enabledEpexEntries, isEpexEntity } from "../../libs/energy-prices/epex.
 import { readEnergyHistory } from "./energy-history.mjs";
 import { checkDependencies } from "./doctor.mjs";
 import { createApp } from "./server.js";
+import * as build from "./build/server/index.js";
 import { heartbeat } from "./heartbeat.mjs";
+import { askHaMcp, remoteSupport } from "./support.mjs";
 import { ingressHandler } from "../../libs/app-runtime/ingress.mjs";
 import { startIngressProxy } from "../../libs/testing/ingress-proxy.mjs";
 
@@ -128,7 +130,7 @@ test("checkDependencies reports unavailable outside Home Assistant", async () =>
 
   assert.equal(report.supervisorAvailable, false);
   assert.equal(report.checkedAt, "2026-12-04T12:00:00.000Z");
-  assert.equal(report.checks.length, 5);
+  assert.equal(report.checks.length, 6);
   for (const check of report.checks) {
     assert.equal(check.status, "unknown");
     assert.equal(check.label, "Unavailable");
@@ -159,6 +161,16 @@ test("checkDependencies detects installed evcc, EpexPredictor, and Superstroom P
             version: "0.200.1",
             state: "started",
           },
+        }),
+      );
+      return;
+    }
+
+    if (request.url === "/addons/81f33d0f_ha_mcp/info") {
+      response.end(
+        JSON.stringify({
+          result: "ok",
+          data: { slug: "81f33d0f_ha_mcp", version: "10.0.1", state: "started" },
         }),
       );
       return;
@@ -246,6 +258,12 @@ test("checkDependencies detects installed evcc, EpexPredictor, and Superstroom P
         status: "warn",
         label: "Stopped",
         detail: "Installed (deadbeef_pv-curtailment, v0.1.24)",
+      },
+      {
+        id: "ha-mcp",
+        status: "ok",
+        label: "Running",
+        detail: "Installed (81f33d0f_ha_mcp, v10.0.1)",
       },
       {
         id: "evcc-afternoon-fallback",
@@ -1219,4 +1237,131 @@ test("existing links send only heartbeats until the owner approves Cloud sharing
   assert.equal(collected, 1);
   assert.equal(snapshots, 1);
   assert.deepEqual(JSON.parse(bodies[1]), { haVersion: "2026.12.3", devices: [] });
+});
+
+async function startHaMcp(t, reply, info = {}) {
+  const requests = [];
+  const mcp = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push({ path: request.url, body: JSON.parse(body) });
+    reply(response);
+  }).listen(0, "127.0.0.1");
+  t.after(() => mcp.close());
+  await once(mcp, "listening");
+  const supervisorUrl = await startMockSupervisor((request, response) => {
+    const found = request.url === "/addons/81f33d0f_ha_mcp/info";
+    response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(found ? { data: {
+      version: "10.0.1", state: "started", ip_address: "127.0.0.1",
+      ingress_port: mcp.address().port, options: { secret_path: "/private_secret" }, ...info,
+    } } : {}));
+  }, t);
+  return { requests, options: { supervisorUrl, token: "test-token" } };
+}
+
+test("remote support reaches HA-MCP through its Supervisor details", async (t) => {
+  for (const [type, wrap] of [
+    ["application/json", (body) => body],
+    ["text/event-stream", (body) => `: ping\r\n\r\nevent: message\r\ndata: ${body}\r\n\r\n`],
+  ]) {
+    const { requests, options } = await startHaMcp(t, (response) => {
+      response.writeHead(200, { "Content-Type": type });
+      response.end(wrap(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: [] } })));
+    });
+    assert.deepEqual(await askHaMcp({ method: "tools/list", params: {} }, options), { tools: [] });
+    assert.equal(requests[0].path, "/private_secret");
+    assert.equal(requests[0].body.method, "tools/list");
+    await assert.rejects(askHaMcp({ method: "resources/read", params: {} }, options), /does not accept/);
+    assert.equal(requests.length, 1);
+  }
+  const stopped = await startHaMcp(t, () => {}, { state: "stopped" });
+  await assert.rejects(askHaMcp({ method: "tools/list" }, stopped.options), /HA-MCP is stopped/);
+  const absent = await startHaMcp(t, () => {}, { version: null });
+  await assert.rejects(askHaMcp({ method: "tools/list" }, absent.options), /not installed/);
+  const report = await checkDependencies({ ...stopped.options, blueprintCommand: async () => ({}) });
+  const check = report.checks.find(({ id }) => id === "ha-mcp");
+  assert.deepEqual([check.status, check.label, check.optional], ["warn", "Stopped", true]);
+});
+
+test("remote support answers jobs, hides internal errors and stops at once", async (t) => {
+  const answers = [];
+  const jobs = [
+    { id: "one", method: "tools/list", params: {} },
+    { id: "two", method: "tools/call", params: {} },
+  ];
+  let answered;
+  const done = new Promise((resolve) => { answered = resolve; });
+  let waiting;
+  const idle = new Promise((resolve) => { waiting = resolve; });
+  let aborted;
+  const stopped = new Promise((resolve) => { aborted = resolve; });
+  const support = remoteSupport({
+    credential: () => "k".repeat(43),
+    async ask({ method }) {
+      if (method === "tools/call") throw new Error("connect http://10.0.0.1/private_secret");
+      return { tools: [] };
+    },
+    async send(url, { body, headers, signal }) {
+      assert.equal(headers.Authorization, "Bearer " + "k".repeat(43));
+      if (url.endsWith("/api/relay")) {
+        const job = jobs.shift();
+        if (job) return Response.json(job);
+        return new Promise((_, reject) => {
+          signal.addEventListener("abort", () => {
+            aborted();
+            reject(signal.reason);
+          });
+          waiting();
+        });
+      }
+      answers.push([url.split("/").pop(), JSON.parse(body)]);
+      if (answers.length === 2) answered();
+      return new Response(null, { status: 204 });
+    },
+  });
+  t.after(() => support.set(false));
+  assert.equal(support.status(), "Off");
+  support.set(true);
+  await Promise.all([done, idle]);
+  assert.deepEqual(Object.fromEntries(answers), {
+    one: { result: { tools: [] } },
+    two: { error: "HA-MCP did not respond." },
+  });
+  support.set(false);
+  await stopped;
+  assert.equal(support.status(), "Off");
+});
+
+test("remote support is off until allowed and off again after disconnecting", async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), "superstroom-support-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const { readFile, writeFile } = await import("node:fs/promises");
+  await writeFile(join(dataDir, "heartbeat.key"), "t".repeat(43));
+  let polls = 0;
+  const runtime = build.entry.module.createPreview({
+    dataDir, doctor: { token: null },
+    sendHeartbeat: async (_, { method }) =>
+      method === "GET" ? Response.json({ approved: false }) : new Response(null, { status: 204 }),
+    sendSupport: (_, { signal }) => {
+      polls++;
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    },
+  });
+  const page = () => runtime.load(new Request("http://localhost/settings"), "/settings");
+  const save = async (fields) => runtime.save(new Request("http://localhost/settings", {
+    method: "POST",
+    body: new URLSearchParams({ token: (await page()).formToken, ...fields }),
+  }));
+  const saved = async () => JSON.parse(await readFile(join(dataDir, "settings.json"), "utf8")).remoteSupport;
+  await runtime.startHeartbeat();
+  assert.deepEqual((await page()).support, { enabled: false, status: "Off" });
+  assert.equal(polls, 0);
+  assert.equal((await save({ from: "support", allow: "yes" })).status, 200);
+  assert.deepEqual((await page()).support, { enabled: true, status: "On" });
+  assert.equal(polls, 1);
+  await save({ from: "cloud", disconnect: "yes" });
+  assert.equal(await saved(), false);
+  assert.equal((await page()).support.enabled, false);
+  assert.equal((await save({ from: "support", allow: "yes" })).status, 400);
 });

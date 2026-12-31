@@ -4,7 +4,8 @@
   serves the production build and applies Home Assistant's ingress prefix to
   the route basename and asset manifest. Route loaders read energy and Doctor
   data from Home Assistant, and the Settings action writes to the app's own
-  data directory.
+  data directory. When the owner allows remote support, `support.mjs` waits for
+  jobs from Superstroom Console over outbound HTTPS and passes them to HA-MCP.
 - [Superstroom PV Curtailment](../apps/pv-curtailment/) is a React Router app with a
   server-side control loop. It reads price and inverter state through Home
   Assistant and writes the configured inverter limit.

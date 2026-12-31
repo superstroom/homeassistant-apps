@@ -135,6 +135,7 @@ export function heartbeat({
   }
 
   return {
+    credential: () => key,
     snapshot: () => ({
       linked: Boolean(key),
       status,

@@ -1,5 +1,6 @@
 import { historyRows, homeAssistantRequest } from "../../libs/home-assistant/client.mjs";
 import { epexHistoryPath, isEpexEntity } from "../../libs/energy-prices/epex.mjs";
+import { HA_MCP_SLUGS } from "./support.mjs";
 import { energyCommand, epexRegistryIds } from "./price-settings.mjs";
 
 const DEFAULT_SUPERVISOR_URL = "http://supervisor";
@@ -327,6 +328,13 @@ export async function checkDependencies(options = {}) {
       kind: "app",
       href: "https://github.com/superstroom/homeassistant-apps",
     },
+    {
+      id: "ha-mcp",
+      name: "HA-MCP",
+      kind: "app",
+      optional: true,
+      href: "https://github.com/homeassistant-ai/ha-mcp",
+    },
     ...BLUEPRINTS.map(blueprintDependency),
   ];
 
@@ -354,7 +362,7 @@ export async function checkDependencies(options = {}) {
   );
   const selfSlug = selfInfo.ok ? selfInfo.body?.data?.slug : null;
 
-  const [evcc, epexPredictor, pvHelper, blueprints] = await Promise.all([
+  const [evcc, epexPredictor, pvHelper, haMcp, blueprints] = await Promise.all([
     probeSupervisorApp({
       fetchImpl,
       supervisorUrl,
@@ -383,6 +391,16 @@ export async function checkDependencies(options = {}) {
         "Install Superstroom PV Curtailment from the Superstroom app repository.",
       meta: dependencies[2],
     }),
+    probeSupervisorApp({
+      fetchImpl,
+      supervisorUrl,
+      token,
+      timeoutMs,
+      slugs: HA_MCP_SLUGS,
+      missingDetail:
+        "Install this optional app to let AI assistants and Superstroom remote support work with Home Assistant.",
+      meta: dependencies[3],
+    }),
     checkBlueprints(options.blueprintCommand ?? energyCommand, {
       supervisorUrl,
       token,
@@ -393,6 +411,6 @@ export async function checkDependencies(options = {}) {
   return {
     checkedAt: now().toISOString(),
     supervisorAvailable: true,
-    checks: [evcc, epexPredictor, pvHelper, ...blueprints],
+    checks: [evcc, epexPredictor, pvHelper, haMcp, ...blueprints],
   };
 }
