@@ -237,7 +237,11 @@ function RemoteSupport({ support, doctorReport, formToken }) {
         ) : (
           <ConfirmSubmit label="Allow remote support" disabled={saving}>
             Superstroom staff can see and control everything HA-MCP can reach, including
-            devices, automations and settings, until you turn this off.
+            devices, automations and settings, until you turn this off. They can use an AI
+            assistant, whose provider then receives the data they request. Read the{" "}
+            <a href="https://app.superstroom.com/cloud-documenten" target="_blank" rel="noreferrer">
+              privacy notice
+            </a>.
           </ConfirmSubmit>
         )}
         <p role="status">{fetcher.data?.message}</p>
