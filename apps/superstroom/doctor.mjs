@@ -1,6 +1,6 @@
 import { historyRows, homeAssistantRequest } from "../../libs/home-assistant/client.mjs";
 import { epexHistoryPath, isEpexEntity } from "../../libs/energy-prices/epex.mjs";
-import { HA_MCP_SLUGS } from "./support.mjs";
+import { HA_MCP_SLUGS, haMcpResponds } from "./support.mjs";
 import { energyCommand, epexRegistryIds } from "./price-settings.mjs";
 
 const DEFAULT_SUPERVISOR_URL = "http://supervisor";
@@ -189,6 +189,7 @@ async function checkEpexPredictor({
   onEnergyPrices,
   registryIds,
   configuredSensor,
+  coreConfig,
 }) {
   const meta = {
     id: "epexpredictor",
@@ -197,13 +198,7 @@ async function checkEpexPredictor({
     href: "https://github.com/b3nn0/EpexPredictor",
   };
 
-  const config = await fetchJson(
-    fetchImpl,
-    `${supervisorUrl}/core/api/config`,
-    token,
-    timeoutMs,
-    "Home Assistant Core",
-  );
+  const config = await coreConfig;
 
   if (config.error) {
     return {
@@ -281,6 +276,49 @@ async function checkEpexPredictor({
     status: "ok",
     label: "Installed",
     detail,
+  };
+}
+
+/** HA-MCP runs as an app or inside Home Assistant as an integration. */
+async function checkHaMcp({ coreConfig, haMcpUrl, ...options }) {
+  const app = await probeSupervisorApp({
+    ...options,
+    slugs: HA_MCP_SLUGS,
+    missingDetail:
+      "Install HA-MCP to let AI assistants and Superstroom remote support work with Home Assistant.",
+  });
+  if (app.status === "ok") return app;
+  const integration = {
+    ...options.meta,
+    kind: "integration",
+    actionHref: "https://my.home-assistant.io/redirect/integration/?domain=ha_mcp_tools",
+    actionLabel: "Open HA-MCP in Home Assistant",
+  };
+  if (haMcpUrl) {
+    if (await haMcpResponds(haMcpUrl, options.timeoutMs)) {
+      return {
+        ...integration,
+        status: "ok",
+        label: "Running",
+        detail: "Responds at the address saved in Settings.",
+      };
+    }
+    return {
+      ...integration,
+      status: "warn",
+      label: "Not responding",
+      detail:
+        "No answer at the address saved in Settings. Check that HA-MCP is running and allows access from the local network, then save its current address.",
+    };
+  }
+  if (app.status !== "missing") return app;
+  const config = await coreConfig;
+  if (!config.body?.components?.includes?.("ha_mcp_tools")) return app;
+  return {
+    ...integration,
+    status: "ok",
+    label: "Installed",
+    detail: "Integration loaded. Remote support needs its address in Settings.",
   };
 }
 
@@ -362,6 +400,14 @@ export async function checkDependencies(options = {}) {
   );
   const selfSlug = selfInfo.ok ? selfInfo.body?.data?.slug : null;
 
+  const coreConfig = fetchJson(
+    fetchImpl,
+    `${supervisorUrl}/core/api/config`,
+    token,
+    timeoutMs,
+    "Home Assistant Core",
+  );
+
   const [evcc, epexPredictor, pvHelper, haMcp, blueprints] = await Promise.all([
     probeSupervisorApp({
       fetchImpl,
@@ -380,6 +426,7 @@ export async function checkDependencies(options = {}) {
       onEnergyPrices: options.onEnergyPrices,
       registryIds: options.registryIds ?? epexRegistryIds,
       configuredSensor: options.configuredSensor,
+      coreConfig,
     }),
     probeSupervisorApp({
       fetchImpl,
@@ -391,14 +438,13 @@ export async function checkDependencies(options = {}) {
         "Install Superstroom PV Curtailment from the Superstroom app repository.",
       meta: dependencies[2],
     }),
-    probeSupervisorApp({
+    checkHaMcp({
       fetchImpl,
       supervisorUrl,
       token,
       timeoutMs,
-      slugs: HA_MCP_SLUGS,
-      missingDetail:
-        "Install this optional app to let AI assistants and Superstroom remote support work with Home Assistant.",
+      coreConfig,
+      haMcpUrl: options.haMcpUrl,
       meta: dependencies[3],
     }),
     checkBlueprints(options.blueprintCommand ?? energyCommand, {

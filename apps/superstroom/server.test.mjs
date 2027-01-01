@@ -11,9 +11,10 @@ import { enabledEpexEntries, isEpexEntity } from "../../libs/energy-prices/epex.
 import { readEnergyHistory } from "./energy-history.mjs";
 import { checkDependencies } from "./doctor.mjs";
 import { createApp } from "./server.js";
+import { exportBackup } from "./app/backup.js";
 import * as build from "./build/server/index.js";
 import { heartbeat } from "./heartbeat.mjs";
-import { askHaMcp, remoteSupport } from "./support.mjs";
+import { askHaMcp, parseHaMcpUrl, remoteSupport } from "./support.mjs";
 import { ingressHandler } from "../../libs/app-runtime/ingress.mjs";
 import { startIngressProxy } from "../../libs/testing/ingress-proxy.mjs";
 
@@ -1284,6 +1285,65 @@ test("remote support reaches HA-MCP through its Supervisor details", async (t) =
   assert.deepEqual([check.status, check.label, check.optional], ["warn", "Stopped", true]);
 });
 
+test("the HA-MCP integration is reached at the address the owner saved", async (t) => {
+  const requests = [];
+  let status = 200;
+  const mcp = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push([request.url, JSON.parse(body).method]);
+    response.writeHead(status, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+  }).listen(0, "127.0.0.1");
+  t.after(() => mcp.close());
+  await once(mcp, "listening");
+  const haMcpUrl = `http://127.0.0.1:${mcp.address().port}/private_integration`;
+  let appState;
+  const supervisorUrl = await startMockSupervisor((request, response) => {
+    const config = request.url === "/core/api/config";
+    const app = appState && request.url === "/addons/81f33d0f_ha_mcp/info";
+    response.writeHead(config || app ? 200 : 404, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(config
+      ? { components: ["ha_mcp_tools"] }
+      : app ? { data: { version: "10.0.1", state: appState } } : {}));
+  }, t);
+  const options = { supervisorUrl, token: "test-token" };
+  const doctor = async (fields) => {
+    const report = await checkDependencies({
+      ...options, ...fields, registryIds: async () => null, blueprintCommand: async () => ({}),
+    });
+    const { kind, status: state, label } = report.checks.find(({ id }) => id === "ha-mcp");
+    return [kind, state, label];
+  };
+
+  assert.deepEqual(await doctor(), ["integration", "ok", "Installed"]);
+  assert.deepEqual(await doctor({ haMcpUrl }), ["integration", "ok", "Running"]);
+  await assert.rejects(askHaMcp({ method: "tools/list" }, options), /no HA-MCP address is saved/);
+  await askHaMcp({ method: "tools/list" }, { ...options, haMcpUrl });
+  appState = "stopped";
+  await askHaMcp({ method: "tools/list" }, { ...options, haMcpUrl });
+  assert.deepEqual(requests, [
+    ["/private_integration", "ping"],
+    ["/private_integration", "tools/list"],
+    ["/private_integration", "tools/list"],
+  ]);
+  assert.deepEqual(await doctor(), ["app", "warn", "Stopped"]);
+  status = 404;
+  assert.deepEqual(await doctor({ haMcpUrl }), ["integration", "warn", "Not responding"]);
+  appState = "started";
+  assert.deepEqual(await doctor({ haMcpUrl }), ["app", "ok", "Running"]);
+});
+
+test("an HA-MCP address must carry its secret", () => {
+  const address = "http://192.168.1.10:9584/private_secret";
+  assert.equal(parseHaMcpUrl(` ${address} (direct access)\n`), address);
+  for (const value of [
+    null, "", "private_secret", "http://192.168.1.10:9584", "http://192.168.1.10:9584/mcp",
+    "ftp://192.168.1.10/private_secret", "http://user@192.168.1.10/private_secret",
+    address + "?a=1", address + "#a",
+  ]) assert.equal(parseHaMcpUrl(value), null, String(value));
+});
+
 test("remote support answers jobs, hides internal errors and stops at once", async (t) => {
   const answers = [];
   const jobs = [
@@ -1355,13 +1415,21 @@ test("remote support is off until allowed and off again after disconnecting", as
   }));
   const saved = async () => JSON.parse(await readFile(join(dataDir, "settings.json"), "utf8")).remoteSupport;
   await runtime.startHeartbeat();
-  assert.deepEqual((await page()).support, { enabled: false, status: "Off" });
+  assert.deepEqual((await page()).support, { enabled: false, status: "Off", addressSaved: false });
   assert.equal(polls, 0);
   assert.equal((await save({ from: "support", allow: "yes" })).status, 200);
-  assert.deepEqual((await page()).support, { enabled: true, status: "On" });
+  assert.deepEqual((await page()).support, { enabled: true, status: "On", addressSaved: false });
   assert.equal(polls, 1);
+  const address = "http://192.168.1.10:9584/private_secret";
+  assert.equal((await save({ from: "ha-mcp", haMcpUrl: "http://192.168.1.10:9584" })).status, 400);
+  assert.equal((await save({ from: "ha-mcp", haMcpUrl: address })).status, 200);
+  assert.equal(JSON.parse(await readFile(join(dataDir, "settings.json"), "utf8")).haMcpUrl, address);
+  const loaded = await page();
+  assert.equal(loaded.support.addressSaved, true);
+  assert.doesNotMatch(JSON.stringify(loaded), /private_secret/);
+  assert.doesNotMatch(exportBackup(await runtime.snapshot()), /private_secret/);
   await save({ from: "cloud", disconnect: "yes" });
   assert.equal(await saved(), false);
-  assert.equal((await page()).support.enabled, false);
+  assert.deepEqual((await page()).support, { enabled: false, status: "Off", addressSaved: false });
   assert.equal((await save({ from: "support", allow: "yes" })).status, 400);
 });
