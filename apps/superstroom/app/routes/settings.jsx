@@ -218,7 +218,7 @@ function RemoteSupport({ support, doctorReport, formToken }) {
         <p role="status">{support.status}</p>
         <p className="doctor-item-detail">
           While this is on, Superstroom staff can read and change Home Assistant
-          through the HA-MCP app to configure it or fix a problem.
+          through HA-MCP to configure it or fix a problem.
         </p>
         {haMcp && haMcp.status !== "ok" && (
           <p className="doctor-item-detail">
@@ -246,7 +246,57 @@ function RemoteSupport({ support, doctorReport, formToken }) {
         )}
         <p role="status">{fetcher.data?.message}</p>
       </SettingsForm>
+      {(haMcp?.kind === "integration" || support.addressSaved) && (
+        <HaMcpAddress saved={support.addressSaved} formToken={formToken} />
+      )}
     </section>
+  );
+}
+
+function HaMcpAddress({ saved, formToken }) {
+  const fetcher = useFetcher();
+  const [value, setValue] = useState("");
+  const [showStatus, setShowStatus] = useState(false);
+  const saving = fetcher.state !== "idle";
+  const status = showStatus && !saving && fetcher.data;
+  useEffect(() => {
+    if (["Saved", "Removed"].includes(fetcher.data?.message)) setValue("");
+  }, [fetcher.data]);
+  return (
+    <SettingsForm as={fetcher.Form} onSubmit={() => setShowStatus(true)}>
+      <label htmlFor="ha-mcp-url">HA-MCP address</label>
+      <input
+        id="ha-mcp-url"
+        name="haMcpUrl"
+        type="password"
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+          setShowStatus(false);
+        }}
+        placeholder={saved ? "Address saved" : "http://192.168.1.10:9584/private_…"}
+        maxLength={2048}
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby="ha-mcp-url-help"
+        readOnly={saving}
+      />
+      <p id="ha-mcp-url-help" className="doctor-item-detail">
+        HA-MCP runs as an integration here, so remote support needs its address.
+        {" "}<a href="https://my.home-assistant.io/redirect/integration/?domain=ha_mcp_tools" target="_blank" rel="noreferrer">
+          Open HA-MCP
+        </a>, select Configure on HA-MCP Server and copy the address marked
+        “direct access”. Treat it like a password. It stays in this app and is
+        not shown again.
+      </p>
+      <input type="hidden" name="token" value={formToken} />
+      <input type="hidden" name="from" value="ha-mcp" />
+      <SaveButton saving={saving} hidden={!saving && !value.trim()} />
+      {saved && !value && (
+        <button type="submit" name="remove" value="yes" disabled={saving}>Remove address</button>
+      )}
+      <p className="doctor-item-detail" role="status">{status && status.message}</p>
+    </SettingsForm>
   );
 }
 

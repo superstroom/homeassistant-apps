@@ -1,5 +1,5 @@
 import { collect } from "../telemetry.mjs";
-import { remoteSupport } from "../support.mjs";
+import { askHaMcp, parseHaMcpUrl, remoteSupport } from "../support.mjs";
 import { heartbeat } from "../heartbeat.mjs";
 import { parseBackup } from "./backup.js";
 import { selectEpexSensor } from "../../../libs/energy-prices/epex.mjs";
@@ -24,20 +24,26 @@ export function createPreview(options = {}) {
     snapshotSent: () => settings.update({ lastSnapshot: Date.now() }),
   });
   const support = remoteSupport({
-    credential: cloud.credential, send: options.sendSupport, ask: options.askHaMcp,
+    credential: cloud.credential, send: options.sendSupport,
+    ask: async (job) => askHaMcp(job, {
+      ...options.doctor, haMcpUrl: (await settings.snapshot()).haMcpUrl,
+    }),
   });
   const formToken = randomUUID();
   const getDoctorReport =
     options.checkDependencies ??
-    ((onEnergyPrices, configuredSensor) =>
+    ((onEnergyPrices, configuredSensor, haMcpUrl) =>
       checkDependencies({
         ...options.doctor,
         onEnergyPrices,
         configuredSensor,
+        haMcpUrl,
       }));
 
   async function load(request, path) {
-    const { entityId, evccUrl: address, remoteSupport: supportEnabled } = await settings.snapshot();
+    const {
+      entityId, evccUrl: address, haMcpUrl, remoteSupport: supportEnabled,
+    } = await settings.snapshot();
     const home = path === "/";
     const configuredEvcc = evccAddress(address);
     const now = Number(options.now?.() ?? Date.now());
@@ -62,6 +68,7 @@ export function createPreview(options = {}) {
         readHistory = history;
       },
       entityId,
+      home ? undefined : haMcpUrl, // Home shows no optional checks
     );
     if (sensorNeedsAttention) {
       const sensorCheck = {
@@ -138,7 +145,11 @@ export function createPreview(options = {}) {
       formToken,
       cloud: path === "/settings" ? cloud.snapshot() : undefined,
       evccUrl: address,
-      support: { enabled: supportEnabled === true, status: support.status() },
+      support: {
+        enabled: supportEnabled === true,
+        status: support.status(),
+        addressSaved: Boolean(haMcpUrl), // the address is a secret
+      },
     };
   }
 
@@ -183,7 +194,7 @@ export function createPreview(options = {}) {
           // Linking another household later needs a new decision.
           support.set(false);
           try {
-            await settings.update({ remoteSupport: false });
+            await settings.update({ remoteSupport: false, haMcpUrl: "" });
           } catch {
             return { editor: true, status: 500, message: "Could not save settings. Try again." };
           }
@@ -206,6 +217,21 @@ export function createPreview(options = {}) {
         }
         support.set(enabled);
         return { editor: true, status: 200 };
+      }
+      if (form.get("from") === "ha-mcp") {
+        const haMcpUrl = form.get("remove") === "yes" ? "" : parseHaMcpUrl(form.get("haMcpUrl"));
+        if (haMcpUrl === null) {
+          return {
+            editor: true, status: 400,
+            message: "Enter the full address from HA-MCP, including the secret part at the end.",
+          };
+        }
+        try {
+          await settings.update({ haMcpUrl });
+        } catch {
+          return { editor: true, status: 500, message: "Could not save settings. Try again." };
+        }
+        return { editor: true, status: 200, message: haMcpUrl ? "Saved" : "Removed" };
       }
       if (importing) {
         const backup = parseBackup(form.get("backup"));

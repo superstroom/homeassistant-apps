@@ -14,7 +14,18 @@ const maxAnswer = 4_000_000;
 /** A failure whose message may leave the home. Others can hold the secret path. */
 class SupportError extends Error {}
 
-async function haMcpAddress(supervisorUrl, token) {
+/** Accepts a line copied from the HA-MCP Configure screen, label included. */
+export function parseHaMcpUrl(value) {
+  const [address = ""] = String(value ?? "").trim().split(/\s+/);
+  if (address.length > 2048 || !URL.canParse(address)) return null;
+  const url = new URL(address);
+  const secret = url.pathname.split("/").pop();
+  if (!["http:", "https:"].includes(url.protocol) || secret.length < 8 ||
+      url.username || url.password || url.search || url.hash) return null;
+  return url.href;
+}
+
+async function haMcpAddress(supervisorUrl, token, savedUrl) {
   let installed = false;
   for (const slug of HA_MCP_SLUGS) {
     const response = await fetch(`${supervisorUrl}/addons/${slug}/info`, {
@@ -34,7 +45,10 @@ async function haMcpAddress(supervisorUrl, token) {
     // On the host network, so the ingress port is also the direct port.
     return `http://${app.ip_address}:${Number(app.ingress_port) || 9583}${path}`;
   }
-  throw new SupportError(installed ? "HA-MCP is stopped." : "HA-MCP is not installed.");
+  if (savedUrl) return savedUrl;
+  throw new SupportError(installed
+    ? "HA-MCP is stopped."
+    : "HA-MCP is not installed as an app, and no HA-MCP address is saved in Settings.");
 }
 
 function messages(contentType, text) {
@@ -46,14 +60,7 @@ function messages(contentType, text) {
   });
 }
 
-export async function askHaMcp({ method, params }, {
-  supervisorUrl = process.env.SUPERVISOR_URL ?? "http://supervisor",
-  token = process.env.SUPERVISOR_TOKEN,
-} = {}) {
-  if (method !== "tools/list" && method !== "tools/call") {
-    throw new SupportError("This installation does not accept that request.");
-  }
-  const address = await haMcpAddress(supervisorUrl.replace(/\/+$/, ""), token);
+async function request(address, method, params, timeout) {
   const response = await fetch(address, {
     method: "POST",
     headers: {
@@ -62,7 +69,7 @@ export async function askHaMcp({ method, params }, {
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     redirect: "error",
-    signal: AbortSignal.timeout(85_000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!response.ok) throw new SupportError(`HA-MCP returned HTTP ${response.status}.`);
   const reply = messages(response.headers.get("content-type") ?? "", await response.text())
@@ -70,6 +77,27 @@ export async function askHaMcp({ method, params }, {
   if (reply?.error) throw new SupportError(`HA-MCP: ${reply.error.message}`);
   if (!reply?.result) throw new SupportError("HA-MCP sent no result.");
   return reply.result;
+}
+
+export async function haMcpResponds(address, timeout) {
+  try {
+    await request(address, "ping", undefined, timeout);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function askHaMcp({ method, params }, {
+  supervisorUrl = process.env.SUPERVISOR_URL ?? "http://supervisor",
+  token = process.env.SUPERVISOR_TOKEN,
+  haMcpUrl,
+} = {}) {
+  if (method !== "tools/list" && method !== "tools/call") {
+    throw new SupportError("This installation does not accept that request.");
+  }
+  const address = await haMcpAddress(supervisorUrl.replace(/\/+$/, ""), token, haMcpUrl);
+  return request(address, method, params, 85_000);
 }
 
 /**

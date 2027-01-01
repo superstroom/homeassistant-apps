@@ -50,7 +50,16 @@ health checks determine setup completion. Browser preferences stay on the device
 ## HA-MCP and remote support
 
 **Health → Doctor** shows whether the optional
-[HA-MCP](https://github.com/homeassistant-ai/ha-mcp) app is installed and running.
+[HA-MCP](https://github.com/homeassistant-ai/ha-mcp) app or integration is installed.
+
+The app is found automatically. HA-MCP shows the integration's address only to
+administrators, so paste it once under **Settings → Remote support**: open the
+HA-MCP Server integration, select **Configure**, and copy the address marked
+"direct access". It appears when HA-MCP allows access from the local network.
+Save it again if HA-MCP gets a new secret. A running app takes precedence.
+The address gives full access to HA-MCP. It stays in the app data directory,
+is left out of settings backups and is removed when you disconnect from the
+Cloud. Protect full system backups.
 
 Once a household is linked, **Settings → Remote support** lets Superstroom staff
 work on Home Assistant through HA-MCP. It is off by default. While it is on, the
