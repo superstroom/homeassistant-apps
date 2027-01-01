@@ -1304,7 +1304,7 @@ test("remote support answers jobs, hides internal errors and stops at once", asy
     },
     async send(url, { body, headers, signal }) {
       assert.equal(headers.Authorization, "Bearer " + "k".repeat(43));
-      if (url.endsWith("/api/relay")) {
+      if (url === "https://api.superstroom.com/v1/relay") {
         const job = jobs.shift();
         if (job) return Response.json(job);
         return new Promise((_, reject) => {

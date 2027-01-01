@@ -54,7 +54,7 @@ health checks determine setup completion. Browser preferences stay on the device
 
 Once a household is linked, **Settings → Remote support** lets Superstroom staff
 work on Home Assistant through HA-MCP. It is off by default. While it is on, the
-app keeps an outbound HTTPS request open to `console.superstroom.com` and passes
+app keeps an outbound HTTPS request open to `api.superstroom.com` and passes
 tool calls to HA-MCP. No port is opened and the HA-MCP secret path stays in the
 home. Turning it off stops access immediately. Disconnecting from the Cloud also
 turns it off. The choice is not part of a settings backup.

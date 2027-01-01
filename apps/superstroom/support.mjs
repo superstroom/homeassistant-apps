@@ -8,7 +8,7 @@ export const HA_MCP_SLUGS = [
   "local_ha_mcp",
 ];
 
-const relay = "https://console.superstroom.com/api/relay";
+const relay = "https://api.superstroom.com/v1/relay";
 const maxAnswer = 4_000_000;
 
 /** A failure whose message may leave the home. Others can hold the secret path. */
