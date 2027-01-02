@@ -20,7 +20,9 @@ export function createPreview(options = {}) {
   const cloud = heartbeat({
     dataDir: options.dataDir, send: options.sendHeartbeat, slug: options.appSlug,
     report: () => collect(settings),
-    onLinked: () => settings.update({ lastSnapshot: 0 }),
+    // The owner agrees to remote support, or not, on the linking page.
+    onLinked: (agreed) => settings.update({ lastSnapshot: 0, ...agreed }),
+    afterLink: startSupport,
     snapshotSent: () => settings.update({ lastSnapshot: Date.now() }),
   });
   const support = remoteSupport({
@@ -29,6 +31,13 @@ export function createPreview(options = {}) {
       ...options.doctor, haMcpUrl: (await settings.snapshot()).haMcpUrl,
     }),
   });
+  async function startSupport() {
+    try {
+      support.set((await settings.snapshot()).remoteSupport === true);
+    } catch {
+      // Unreadable settings are no permission.
+    }
+  }
   const formToken = randomUUID();
   const getDoctorReport =
     options.checkDependencies ??
@@ -157,11 +166,7 @@ export function createPreview(options = {}) {
     load,
     async startHeartbeat() {
       await cloud.start();
-      try {
-        support.set((await settings.snapshot()).remoteSupport === true);
-      } catch {
-        // Unreadable settings are no permission.
-      }
+      await startSupport();
     },
     cloudStatus: cloud.snapshot,
     getDoctorReport,

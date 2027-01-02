@@ -9,6 +9,7 @@ export function heartbeat({
   report,
   snapshotSent,
   onLinked,
+  afterLink,
   schedule = setTimeout,
   slug = async () => {
     const response = await fetch("http://supervisor/addons/self/info", {
@@ -118,15 +119,16 @@ export function heartbeat({
     }
     try {
       if (response.status !== 200) throw new Error();
-      const { token } = await response.json();
+      const { token, remoteSupport } = await response.json();
       if (typeof token !== "string" || !/^[\w-]{43}$/.test(token))
         throw new Error();
-      await onLinked?.();
+      await onLinked?.({ remoteSupport: remoteSupport === true });
       await writeFile(file + ".tmp", token, { mode: 0o600 });
       await rename(file + ".tmp", file);
       key = token;
       status = "Sending heartbeat…";
       void beat();
+      void afterLink?.();
     } catch {
       status = "Link failed. Check your household and try again.";
     } finally {

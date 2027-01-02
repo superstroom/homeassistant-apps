@@ -53,7 +53,7 @@ health checks determine setup completion. Browser preferences stay on the device
 [HA-MCP](https://github.com/homeassistant-ai/ha-mcp) app or integration is installed.
 
 The app is found automatically. HA-MCP shows the integration's address only to
-administrators, so paste it once under **Settings → Remote support**: open the
+administrators, so paste it once under **Settings → Superstroom Cloud**: open the
 HA-MCP Server integration, select **Configure**, and copy the address marked
 "direct access". It appears when HA-MCP allows access from the local network.
 Save it again if HA-MCP gets a new secret. A running app takes precedence.
@@ -61,12 +61,14 @@ The address gives full access to HA-MCP. It stays in the app data directory,
 is left out of settings backups and is removed when you disconnect from the
 Cloud. Protect full system backups.
 
-Once a household is linked, **Settings → Remote support** lets Superstroom staff
-work on Home Assistant through HA-MCP. It is off by default. While it is on, the
+Remote support lets Superstroom staff work on Home Assistant through HA-MCP. It
+turns on when the owner links the household and agrees to it on the linking
+page. Households linked before that page mentioned it keep their own choice.
+Turn it off or on under **Settings → Superstroom Cloud**. While it is on, the
 app keeps an outbound HTTPS request open to `api.superstroom.com` and passes
 tool calls to HA-MCP. No port is opened and the HA-MCP secret path stays in the
 home. Turning it off stops access immediately. Disconnecting from the Cloud also
-turns it off. The choice is not part of a settings backup.
+turns it off. The choice survives updates and is not part of a settings backup.
 
 ## Optional household link
 

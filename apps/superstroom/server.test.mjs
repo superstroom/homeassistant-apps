@@ -1393,6 +1393,48 @@ test("remote support answers jobs, hides internal errors and stops at once", asy
   assert.equal(support.status(), "Off");
 });
 
+test("linking turns on remote support only when the owner agreed to it", async (t) => {
+  const { readFile } = await import("node:fs/promises");
+  for (const agreed of [true, undefined]) {
+    const dataDir = await mkdtemp(join(tmpdir(), "superstroom-link-support-"));
+    t.after(() => rm(dataDir, { recursive: true, force: true }));
+    const create = () => build.entry.module.createPreview({
+      dataDir, doctor: { token: null },
+      appSlug: async () => "35337a0f_superstroom",
+      sendHeartbeat: async (url, { method }) => {
+        if (url.endsWith("/start")) return Response.json({ id: "a".repeat(64), secret: "s".repeat(43) });
+        if (url.endsWith("/pair")) return Response.json({ token: "t".repeat(43), remoteSupport: agreed });
+        return method === "GET" ? Response.json({ approved: false }) : new Response(null, { status: 204 });
+      },
+      sendSupport: (_, { signal }) =>
+        new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    });
+    let runtime = create();
+    const page = () => runtime.load(new Request("http://localhost/settings"), "/settings");
+    const save = async (fields) => runtime.save(new Request("http://localhost/settings", {
+      method: "POST",
+      body: new URLSearchParams({ token: (await page()).formToken, ...fields }),
+    }));
+    const link = async () => {
+      assert.equal((await save({ from: "cloud" })).status, 303);
+      while (!(await page()).cloud.linked) await new Promise(setImmediate);
+      return page();
+    };
+    const expected = agreed ? { enabled: true, status: "On" } : { enabled: false, status: "Off" };
+    assert.deepEqual((await link()).support, { ...expected, addressSaved: false });
+
+    // Turning it off survives a restart; linking again is a new agreement.
+    await save({ from: "support" });
+    runtime = create();
+    await runtime.startHeartbeat();
+    assert.equal((await page()).support.status, "Off");
+    await save({ from: "cloud", disconnect: "yes" });
+    assert.equal((await link()).support.status, expected.status);
+    assert.equal(JSON.parse(await readFile(join(dataDir, "settings.json"), "utf8")).remoteSupport, agreed === true);
+    await save({ from: "cloud", disconnect: "yes" });
+  }
+});
+
 test("remote support is off until allowed and off again after disconnecting", async (t) => {
   const dataDir = await mkdtemp(join(tmpdir(), "superstroom-support-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));

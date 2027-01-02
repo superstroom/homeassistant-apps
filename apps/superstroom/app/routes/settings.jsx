@@ -2,7 +2,7 @@ import { ConfirmSubmit } from "@ui/ConfirmSubmit";
 import { exportBackup, parseBackup } from "../backup.js";
 import { chartCache } from "@ui/chartCache";
 import { useEffect, useState } from "react";
-import { data, useFetcher, useHref } from "react-router";
+import { data, useFetcher, useHref, useRevalidator } from "react-router";
 import { SaveButton } from "@ui/SaveButton";
 import { DoctorCard } from "../doctor-card.jsx";
 import { previewContext } from "../preview.server.js";
@@ -68,9 +68,9 @@ function animateFields(fields) {
   };
 }
 
-function SettingsForm({ as: Form = "form", children, ...props }) {
+function SettingsForm({ as: Form = "form", card = true, children, ...props }) {
   return (
-    <Form className="card price-settings-form price-settings-editor" method="post" {...props}>
+    <Form className={`${card ? "card " : ""}price-settings-form price-settings-editor`} method="post" {...props}>
       <div className="settings-fields" ref={animateFields}>
         {children}
       </div>
@@ -151,7 +151,6 @@ export default function Settings({ loaderData }) {
       />
       <PriceSettings evcc savedValue={loaderData.evccUrl} formToken={loaderData.formToken} />
       <CloudSettings {...loaderData} />
-      {loaderData.cloud.linked && <RemoteSupport {...loaderData} />}
       <SettingsBackup settings={loaderData} />
     </>
   );
@@ -210,17 +209,15 @@ function RemoteSupport({ support, doctorReport, formToken }) {
   const saving = fetcher.state !== "idle";
   const haMcp = doctorReport.checks.find((check) => check.id === "ha-mcp");
   return (
-    <section className="card-section" aria-labelledby="support-heading">
-      <div className="card-header">
-        <h2 id="support-heading">Remote support</h2>
-      </div>
-      <SettingsForm as={fetcher.Form}>
+    <>
+      <SettingsForm as={fetcher.Form} card={false} aria-labelledby="support-heading">
+        <h3 id="support-heading">Remote support</h3>
         <p role="status">{support.status}</p>
         <p className="doctor-item-detail">
           While this is on, Superstroom staff can read and change Home Assistant
           through HA-MCP to configure it or fix a problem.
         </p>
-        {haMcp && haMcp.status !== "ok" && (
+        {haMcp && haMcp.status !== "ok" && (haMcp.kind !== "integration" || support.addressSaved) && (
           <p className="doctor-item-detail">
             Remote support needs{" "}
             <a href={haMcp.actionHref ?? haMcp.href} target="_blank" rel="noreferrer">HA-MCP</a>.
@@ -232,10 +229,11 @@ function RemoteSupport({ support, doctorReport, formToken }) {
         {!support.enabled && <input type="hidden" name="allow" value="yes" />}
         {support.enabled ? (
           <ConfirmSubmit label="Turn off remote support" disabled={saving}>
-            Superstroom staff lose access immediately. You can allow it again later.
+            Superstroom staff lose access immediately and can no longer help you remotely.
+            You can turn it on again later.
           </ConfirmSubmit>
         ) : (
-          <ConfirmSubmit label="Allow remote support" disabled={saving}>
+          <ConfirmSubmit label="Turn on remote support" disabled={saving}>
             Superstroom staff can see and control everything HA-MCP can reach, including
             devices, automations and settings, until you turn this off. They can use an AI
             assistant, whose provider then receives the data they request. Read the{" "}
@@ -249,7 +247,7 @@ function RemoteSupport({ support, doctorReport, formToken }) {
       {(haMcp?.kind === "integration" || support.addressSaved) && (
         <HaMcpAddress saved={support.addressSaved} formToken={formToken} />
       )}
-    </section>
+    </>
   );
 }
 
@@ -263,7 +261,7 @@ function HaMcpAddress({ saved, formToken }) {
     if (["Saved", "Removed"].includes(fetcher.data?.message)) setValue("");
   }, [fetcher.data]);
   return (
-    <SettingsForm as={fetcher.Form} onSubmit={() => setShowStatus(true)}>
+    <SettingsForm as={fetcher.Form} card={false} onSubmit={() => setShowStatus(true)}>
       <label htmlFor="ha-mcp-url">HA-MCP address</label>
       <input
         id="ha-mcp-url"
@@ -300,8 +298,9 @@ function HaMcpAddress({ saved, formToken }) {
   );
 }
 
-function CloudSettings({ cloud, formToken }) {
+function CloudSettings({ cloud, support, doctorReport, formToken }) {
   const fetcher = useFetcher();
+  const { revalidate } = useRevalidator();
   const endpoint = useHref("/api/connection");
   const settings = useHref("/settings");
   const [current, setCurrent] = useState(cloud);
@@ -319,6 +318,7 @@ function CloudSettings({ cloud, formToken }) {
         const next = await response.json();
         setCurrent(next);
         if (next.linked || (!next.pending && next.status !== "Not linked")) setWatch(false);
+        if (next.linked) void revalidate();
       } catch {
         // Keep the last known state while ingress reconnects.
       }
@@ -327,37 +327,43 @@ function CloudSettings({ cloud, formToken }) {
       clearInterval(timer);
       controller.abort();
     };
-  }, [watch, endpoint]);
+  }, [watch, endpoint, revalidate]);
   const Form = current.linked ? fetcher.Form : "form";
   return (
     <section className="card-section" aria-labelledby="cloud-heading">
       <div className="card-header">
         <h2 id="cloud-heading">Superstroom Cloud</h2>
       </div>
-      <SettingsForm as={Form}
-        {...(current.linked ? {} : { action: settings, target: "_blank", rel: "noopener", onSubmit: () => setWatch(true) })}>
-        <p role="status">{current.status}</p>
-        <p className="doctor-item-detail">
-          Linking shares Home Assistant and EVCC versions hourly with Superstroom Cloud.
-          If EVCC is configured, household members also see device names, meter readings,
-          battery levels and charging states every six hours.
-          {" "}<a href="https://app.superstroom.com/" target="_blank" rel="noreferrer">Manage your household</a>
-        </p>
-        <input type="hidden" name="token" value={formToken} />
-        <input type="hidden" name="from" value="cloud" />
-        {current.linked && <input type="hidden" name="disconnect" value="yes" />}
-        {current.linked ? (
-          <ConfirmSubmit label="Disconnect locally" disabled={fetcher.state !== "idle"}>
-            This stops sharing and removes the key from Home Assistant.
-            To revoke access and delete shared data, unlink the household in the web app.
-          </ConfirmSubmit>
-        ) : (
-          <button type="submit" disabled={current.pending || fetcher.state !== "idle"}>
-            {current.pending ? "Waiting for approval…" : "Connect to Superstroom"}
-          </button>
+      <div className="card settings-group">
+        <SettingsForm as={Form} card={false}
+          {...(current.linked ? {} : { action: settings, target: "_blank", rel: "noopener", onSubmit: () => setWatch(true) })}>
+          <p role="status">{current.status}</p>
+          <p className="doctor-item-detail">
+            Linking shares Home Assistant and EVCC versions hourly with Superstroom Cloud.
+            If EVCC is configured, household members also see device names, meter readings,
+            battery levels and charging states every six hours.
+            {!current.linked && " Linking also turns on remote support, which you can turn off here."}
+            {" "}<a href="https://app.superstroom.com/" target="_blank" rel="noreferrer">Manage your household</a>
+          </p>
+          <input type="hidden" name="token" value={formToken} />
+          <input type="hidden" name="from" value="cloud" />
+          {current.linked && <input type="hidden" name="disconnect" value="yes" />}
+          {current.linked ? (
+            <ConfirmSubmit label="Disconnect locally" disabled={fetcher.state !== "idle"}>
+              This stops sharing and removes the key from Home Assistant.
+              To revoke access and delete shared data, unlink the household in the web app.
+            </ConfirmSubmit>
+          ) : (
+            <button type="submit" disabled={current.pending || fetcher.state !== "idle"}>
+              {current.pending ? "Waiting for approval…" : "Connect to Superstroom"}
+            </button>
+          )}
+          <p role="status">{fetcher.data?.message}</p>
+        </SettingsForm>
+        {cloud.linked && (
+          <RemoteSupport support={support} doctorReport={doctorReport} formToken={formToken} />
         )}
-        <p role="status">{fetcher.data?.message}</p>
-      </SettingsForm>
+      </div>
     </section>
   );
 }

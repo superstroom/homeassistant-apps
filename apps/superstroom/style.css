@@ -459,8 +459,21 @@ h2 {
   gap: 0.5rem;
 }
 
-.settings-fields > p {
+.settings-fields > :is(p, h3) {
   margin: 0;
+}
+
+.settings-group > :first-child {
+  margin-top: 0;
+}
+
+.settings-group > * + * {
+  margin-top: 1.25rem;
+}
+
+.settings-group > [aria-labelledby] {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-border);
 }
 
 .settings-fields > [role="status"]:empty {
